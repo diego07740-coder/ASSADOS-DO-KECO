@@ -561,6 +561,25 @@ nav.tabs .in.com-natal{grid-template-columns:repeat(6,1fr)}
   </form>
 </div>
 
+<!-- SHEET: retirada vira entrega -->
+<div class="sheet" id="sh-virar" hidden role="dialog" aria-label="Mudar para entrega">
+  <div class="sh-head"><h2 id="vr-tit">Mudar para entrega</h2><button class="icon" data-close aria-label="Fechar">✕</button></div>
+  <form id="f-virar" class="field-group">
+    <div class="note" id="vr-itens"></div>
+    <label for="vr-end">Endereço<input id="vr-end" placeholder="Rua, número, bairro"></label>
+    <div class="grid2">
+      <label for="vr-nome">Cliente<input id="vr-nome"></label>
+      <label for="vr-tel">Telefone<input id="vr-tel" inputmode="tel" placeholder="(19) 9 0000-0000"></label>
+      <label for="vr-taxa">Taxa de entrega (R$)<input id="vr-taxa" inputmode="decimal"></label>
+      <label for="vr-pag">Pagamento<select id="vr-pag"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="cartao">Cartão</option></select></label>
+      <label for="vr-troco" id="vr-ltroco">Troco para (R$)<input id="vr-troco" inputmode="decimal" placeholder="Em branco se não precisa"></label>
+    </div>
+    <label class="checkline" for="vr-ok" id="vr-lok"><input type="checkbox" id="vr-ok"> <span id="vr-okt"></span></label>
+    <div class="row between"><span class="muted">Novo total</span><span class="total num" id="vr-total"></span></div>
+    <button class="primary big" type="submit" id="vr-btn">Mudar para entrega</button>
+  </form>
+</div>
+
 <!-- SHEET: lembrete de troco -->
 <div class="sheet" id="sh-troco" hidden role="dialog" aria-label="Separar troco">
   <div style="text-align:center;display:flex;flex-direction:column;gap:10px;padding-block:8px">
@@ -885,6 +904,26 @@ $("#btn-vender").addEventListener("click",async()=>{
   catch(e){fail(e);btn.disabled=false}
 });
 
+/* ---------- retirada que virou entrega: mesmo pedido e mesmo número, soma a taxa ---------- */
+const vrTotal=v=>+(v.total-(v.taxaEntrega||0)+Math.max(0,parseNum($("#vr-taxa").value)||0)).toFixed(2);
+function renderVirar(){const v=S.abertas.find(x=>x.id===S.virarId);if(!v)return;const taxa=Math.max(0,parseNum($("#vr-taxa").value)||0);
+  $("#vr-total").textContent=money(vrTotal(v));$("#vr-pag").disabled=!!v.pago;$("#vr-ltroco").hidden=!!v.pago||$("#vr-pag").value!=="dinheiro";
+  $("#vr-lok").hidden=!v.pago||!(taxa>0);$("#vr-okt").textContent=`Este pedido já está pago. Confirmo que a taxa de ${money(taxa)} também já foi recebida.`}
+function openVirar(v){S.virarId=v.id;$("#vr-tit").textContent=`Mudar #${v.num||""} para entrega`;$("#vr-itens").textContent=(v.itens||[]).map(i=>`${i.qtd}x ${i.nome}`).join(" · ");
+  $("#vr-end").value="";$("#vr-nome").value=v.clienteNome||v.retiraNome||"";$("#vr-tel").value=v.tel||"";$("#vr-taxa").value=+S.cfg.taxaEnt?numStr(S.cfg.taxaEnt):"";
+  $("#vr-pag").value=v.pagamento;$("#vr-troco").value="";$("#vr-ok").checked=false;renderVirar();openSheet("sh-virar")}
+["#vr-taxa","#vr-pag"].forEach(id=>{$(id).addEventListener("input",renderVirar);$(id).addEventListener("change",renderVirar)});
+$("#f-virar").addEventListener("submit",async e=>{e.preventDefault();if(!need())return;const v=S.abertas.find(x=>x.id===S.virarId);
+  if(!v||v.tipo!=="retirada"){closeSheet();return toast("Este pedido já foi alterado ou concluído.")}
+  const end=$("#vr-end").value.trim(),nome=$("#vr-nome").value.trim(),taxa=+Math.max(0,parseNum($("#vr-taxa").value)||0).toFixed(2),total=vrTotal(v),pag=v.pago?v.pagamento:$("#vr-pag").value,tr=!v.pago&&pag==="dinheiro"?parseNum($("#vr-troco").value)||0:0;
+  if(!end){toast("Coloque o endereço da entrega.");return $("#vr-end").focus()}
+  if(v.pago&&taxa>0&&!$("#vr-ok").checked)return toast("Confirme se a taxa já foi recebida.");
+  if(tr&&tr<total){toast("O troco tem que ser para um valor maior que "+money(total));return $("#vr-troco").focus()}
+  const mud={tipo:"entrega",endereco:end,clienteNome:nome||null,tel:$("#vr-tel").value.trim()||null,retiraNome:null,taxaEntrega:taxa,motoEnt:taxa>0&&+S.cfg.taxaEnt&&Math.abs(taxa-(+S.cfg.taxaEnt))>0.001?taxa:null,total,pagamento:pag,troco:tr||null,cobrarNaEntrega:!v.pago,enviadoMoto:false,avisadoCliente:false};
+  const btn=$("#vr-btn");btn.disabled=true;
+  try{await S.db.doc("vendas/"+v.id).update(mud);const novo={...v,...mud};closeSheet();toast("Agora é entrega: "+money(total));
+    if(S.cfg.autoPrint)setTimeout(()=>printVenda(novo),300);if(tr>total)avisoTroco(novo)}catch(err){fail(err)}finally{btn.disabled=false}});
+
 /* ---------- tela de Natal ---------- */
 function natalVendas(){const ids=new Set();return [...S.vendasHoje.filter(isDone),...S.abertas].filter(v=>temNatal(v)&&!ids.has(v.id)&&ids.add(v.id))}
 function renderNatal(){
@@ -1174,12 +1213,13 @@ function renderOpen(){
       ${v.endereco||v.tel||v.obs?`<div class="meta">${v.endereco?`<span>Endereço: ${esc(v.endereco)}</span>`:""}${v.tel?`<span class="num">${esc(v.tel)}</span>`:""}${v.obs?`<span>Obs.: ${esc(v.obs)}</span>`:""}</div>`:""}
       ${v.tipo==="entrega"?`<div class="acts"><a class="btnlink" href="${esc(waUrl(S.cfg.motoTel,motoTexto(v)))}" target="_blank" rel="noopener" data-cmd="moto" data-id="${v.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/></svg>${v.enviadoMoto?"Mandar de novo pro motoboy":"Mandar pro motoboy"}</a>${v.enviadoMoto?'<span class="chip good" style="align-self:center">enviado ao motoboy</span>':""}</div>
       <div class="acts">${v.tel?`<a class="btnlink alt" href="${esc(waUrl(v.tel,clienteTexto(v)))}" target="_blank" rel="noopener" data-cmd="avisar" data-id="${v.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-2-7h-3M15 10h3l2 4"/></svg>${v.avisadoCliente?"Avisar de novo":"Avisar cliente que saiu"}</a>${v.avisadoCliente?'<span class="chip good" style="align-self:center">cliente avisado</span>':""}`:'<span class="small muted">Sem telefone do cliente para avisar.</span>'}</div>`:""}
-      <div class="acts">${v.status==="aberto"?`<button type="button" data-cmd="pronto" data-id="${v.id}">Ficou pronto</button>`:""}<button type="button" class="primary" data-cmd="entregue" data-id="${v.id}">${v.tipo==="entrega"?"Entregue":"Retirado"}</button><button type="button" data-cmd="imprimir" data-id="${v.id}">Imprimir</button><button type="button" data-cmd="copiar" data-id="${v.id}">Copiar</button><button type="button" class="danger" data-cmd="cancelar" data-id="${v.id}">Cancelar</button></div></div>`}).join(""):'<p class="muted">Nenhuma comanda aberta. Pedidos de retirada e entrega ficam aqui até serem entregues.</p>';
+      <div class="acts">${v.status==="aberto"?`<button type="button" data-cmd="pronto" data-id="${v.id}">Ficou pronto</button>`:""}<button type="button" class="primary" data-cmd="entregue" data-id="${v.id}">${v.tipo==="entrega"?"Entregue":"Retirado"}</button>${v.tipo==="retirada"?`<button type="button" data-cmd="virar" data-id="${v.id}">Mudar para entrega</button>`:""}<button type="button" data-cmd="imprimir" data-id="${v.id}">Imprimir</button><button type="button" data-cmd="copiar" data-id="${v.id}">Copiar</button><button type="button" class="danger" data-cmd="cancelar" data-id="${v.id}">Cancelar</button></div></div>`}).join(""):'<p class="muted">Nenhuma comanda aberta. Pedidos de retirada e entrega ficam aqui até serem entregues.</p>';
   renderAcerto();
 }
 $("#open-list").addEventListener("click",async e=>{const b=e.target.closest("[data-cmd]");if(!b||!need())return;const v=S.abertas.find(x=>x.id===b.dataset.id);if(!v)return;const ref=S.db.doc("vendas/"+v.id);
   try{if(b.dataset.cmd==="pronto"){await ref.update({status:"pronto"});toast("Marcado como pronto")}
     if(b.dataset.cmd==="entregue")armDelete(b,async()=>{try{const ts=Date.now();await ref.update({status:"entregue",pago:true,ts,dia:dayKey(new Date(ts)),entregueEm:ts});toast("Venda concluída: "+money(v.total))}catch(err){fail(err)}});
+    if(b.dataset.cmd==="virar")openVirar(v);
     if(b.dataset.cmd==="imprimir")printVenda(v);
     if(b.dataset.cmd==="moto"&&!v.enviadoMoto)await ref.update({enviadoMoto:true});
     if(b.dataset.cmd==="avisar"&&!v.avisadoCliente)await ref.update({avisadoCliente:true});
