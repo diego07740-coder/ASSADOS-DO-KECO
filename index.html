@@ -17,8 +17,6 @@
 #v-natal .tile .price{color:var(--bad)}
 #v-natal .tile .sp{font-size:.86rem;font-weight:700;color:var(--warn)}
 #v-natal .tile.novo{align-items:center;justify-content:center;border:1.5px dashed var(--line);box-shadow:none;color:var(--muted);font-weight:700}
-nav.tabs .in.com-natal{grid-template-columns:repeat(6,1fr)}
-@media (max-width:420px){nav.tabs .in.com-natal button{font-size:.7rem}}
 </style>
 <title>Assados do Keco</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -221,6 +219,11 @@ a.btnlink.alt{background:transparent;color:var(--good)}
 #login{position:fixed;inset:0;background:var(--bg);z-index:100;display:grid;place-items:center;padding:16px}
 #login[hidden]{display:none!important}
 .login-card{width:min(380px,100%)}
+/* celular: sempre dois produtos por linha, mesmo com a tela ampliada */
+@media (max-width:480px){.prodgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile{padding:12px;min-height:104px;min-width:0}.tile strong{font-size:1rem;overflow-wrap:anywhere;padding-right:0}.tile .qbadge+strong,.tile .qbadge+span strong{padding-right:26px}.tile .price{font-size:1.12rem}
+#v-natal .nt-topo{padding:10px 14px 14px}#v-natal .nt-topo .between{flex-wrap:nowrap}#v-natal .nt-topo h2{font-size:1.15rem}}
+nav.tabs .in.com-natal{grid-template-columns:repeat(6,1fr)}
+@media (max-width:420px){nav.tabs .in.com-natal button{font-size:.7rem}}
 </style>
 
 <div class="wrap">
@@ -692,7 +695,7 @@ const taxa=()=>(+S.cfg.taxaCartao||0)/100;
 const NATAL_DIA="2026-12-24",ehNatal=()=>dayKey(new Date())===NATAL_DIA;
 const NATAL_BASE=[
  ["panceta-rech","Panceta recheada",100,6,1],["fraldinha","Fraldinha",120,6,1],["lombo","Lombo recheado",110,5,1],["panceta","Panceta sem recheio",90,1,1],
- ["frango","Frango assado",60,9,1],["rocambole","Rocambole de frango",85,6,1],["ponta-peito","Ponta de peito recheada",150,2,1],
+ ["frango","Frango assado",60,9,1],["rocambole","Rocambole de frango",85,6,1],["ponta-peito","Ponta de peito recheada",150,2,1],["pernil","Pernil suíno",150,1,1],
  ["maionese-1kg","Maionese 1 kg",50,3,0],["maionese-500","Maionese 500 g",25,1,0],["salpicao-1kg","Salpicão 1 kg",60,6,0],["salpicao-500","Salpicão 500 g",30,3,0]
 ].map(([id,nome,preco,q,f],i)=>({id:"nt26-"+id,nome,preco,q,farofa:!!f,custo:null,ord:i}));
 S.natalMud={};S.natal=[];
